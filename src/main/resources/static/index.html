@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Inventory & Loss-Prevention System</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+    <!-- LOGIN SCREEN -->
+    <div id="login-screen" class="login-wrapper">
+        <div class="login-card">
+            <div class="brand-badge">SUPPLY CHAIN CONTROL</div>
+            <h1>Inventory & Loss-Prevention</h1>
+            <p class="subtitle">Sign in with your assigned warehouse or analyst role</p>
+
+            <form id="login-form">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" placeholder="e.g. admin, analyst, staff" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" placeholder="Enter password" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+            </form>
+
+            <div id="login-error" class="alert alert-danger hidden"></div>
+
+            <div class="demo-accounts">
+                <p>Quick Demo Login:</p>
+                <div class="demo-buttons">
+                    <button type="button" class="btn btn-outline" onclick="quickLogin('admin', 'admin123')">Admin</button>
+                    <button type="button" class="btn btn-outline" onclick="quickLogin('analyst', 'analyst123')">Analyst</button>
+                    <button type="button" class="btn btn-outline" onclick="quickLogin('staff', 'staff123')">Staff</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN DASHBOARD -->
+    <div id="app-shell" class="app-shell hidden">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>InvGuard</h2>
+                <span class="version-tag">FEFO & Audit Engine</span>
+            </div>
+
+            <nav class="nav-menu">
+                <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview')">Executive Overview</button>
+                <button class="nav-btn" data-tab="products" onclick="switchTab('products')">Stock & Reorder Levels</button>
+                <button class="nav-btn" data-tab="warehouse" onclick="switchTab('warehouse')">Warehouse (Receive / FEFO)</button>
+                <button class="nav-btn" data-tab="audit" onclick="switchTab('audit')">Shrinkage Audit</button>
+                <button class="nav-btn" data-tab="catalog" onclick="switchTab('catalog')">Add New Product</button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-pill">
+                    <strong id="current-user">User</strong>
+                    <span id="current-role" class="role-badge">ROLE</span>
+                </div>
+                <button class="btn btn-danger btn-full" onclick="logout()">Logout</button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="topbar">
+                <h1 id="page-title">Executive Overview</h1>
+                <div class="topbar-actions">
+                    <button class="btn btn-outline" onclick="refreshAllData()">Refresh Data</button>
+                </div>
+            </header>
+
+            <div id="toast-banner" class="toast hidden"></div>
+
+            <!-- TAB 1: EXECUTIVE OVERVIEW -->
+            <section id="tab-overview" class="tab-section">
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <span class="kpi-label">Total SKUs</span>
+                        <h3 id="kpi-products">0</h3>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Valid Stock Units</span>
+                        <h3 id="kpi-units">0</h3>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-label">Stock Value (Cost)</span>
+                        <h3 id="kpi-value">0.00</h3>
+                    </div>
+                    <div class="kpi-card warning">
+                        <span class="kpi-label">Below Reorder Point</span>
+                        <h3 id="kpi-low-stock">0</h3>
+                    </div>
+                    <div class="kpi-card warning">
+                        <span class="kpi-label">Expiring in 30 Days</span>
+                        <h3 id="kpi-expiring">0</h3>
+                    </div>
+                    <div class="kpi-card danger">
+                        <span class="kpi-label">Total Shrinkage Loss</span>
+                        <h3 id="kpi-shrinkage">0.00</h3>
+                    </div>
+                </div>
+
+                <div class="overview-grid">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>ABC Value Classification</h2>
+                            <button class="btn btn-primary btn-sm" onclick="recalculateAbc()">Recalculate ABC</button>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="abcChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Near-Expiry Watchlist (Next 30 Days)</h2>
+                        </div>
+                        <div class="table-wrapper">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>SKU</th>
+                                        <th>Batch</th>
+                                        <th>Qty</th>
+                                        <th>Expiry Date</th>
+                                        <th>Days Left</th>
+                                        <th>At-Risk Value</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="expiring-table-body">
+                                    <tr><td colspan="6" class="empty-msg">No batches expiring within 30 days.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: PRODUCTS & STOCK -->
+            <section id="tab-products" class="tab-section hidden">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Product Inventory & Reorder Point (ROP) Status</h2>
+                        <button class="btn btn-outline btn-sm" onclick="exportProductsCsv()">Export CSV Report</button>
+                    </div>
+                    <div class="table-wrapper">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>SKU</th>
+                                    <th>Product Name</th>
+                                    <th>ABC</th>
+                                    <th>Price</th>
+                                    <th>Current Stock</th>
+                                    <th>Reorder Point</th>
+                                    <th>Status</th>
+                                    <th>Traceability</th>
+                                </tr>
+                            </thead>
+                            <tbody id="products-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- BATCH & LEDGER INSPECTOR -->
+                <div id="inspector-panel" class="card hidden">
+                    <div class="card-header">
+                        <h2 id="inspector-title">Batch & Ledger History</h2>
+                        <button class="btn btn-outline btn-sm" onclick="closeInspector()">Close</button>
+                    </div>
+                    <div class="inspector-grid">
+                        <div>
+                            <h3>Active & Past Batches (FEFO Order)</h3>
+                            <div class="table-wrapper">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Batch #</th>
+                                            <th>Remaining</th>
+                                            <th>Cost</th>
+                                            <th>Expiry</th>
+                                            <th>State</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="inspector-batches"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div>
+                            <h3>Immutable Stock Ledger</h3>
+                            <div class="table-wrapper">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Type</th>
+                                            <th>Batch</th>
+                                            <th>Change</th>
+                                            <th>Note</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="inspector-ledger"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: WAREHOUSE OPERATIONS -->
+            <section id="tab-warehouse" class="tab-section hidden">
+                <div class="two-col-grid">
+                    <div class="card">
+                        <h2>Receive New Batch</h2>
+                        <p class="hint">Role required: WAREHOUSE_STAFF or ADMIN</p>
+                        <form id="receive-form">
+                            <div class="form-group">
+                                <label>Select Product</label>
+                                <select id="receive-product" required></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Batch Number</label>
+                                <input type="text" id="receive-batch" placeholder="e.g. BATCH-2027A" required>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Quantity</label>
+                                    <input type="number" id="receive-qty" min="1" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Unit Cost Price</label>
+                                    <input type="number" id="receive-cost" step="0.01" min="0.01" required>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Expiry Date</label>
+                                <input type="date" id="receive-expiry" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-full">Receive Shipment</button>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <h2>Dispatch Stock (Auto-FEFO)</h2>
+                        <p class="hint">Automatically deducts from earliest expiring batches first</p>
+                        <form id="dispatch-form">
+                            <div class="form-group">
+                                <label>Select Product</label>
+                                <select id="dispatch-product" required></select>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Quantity to Deduct</label>
+                                    <input type="number" id="dispatch-qty" min="1" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Movement Type</label>
+                                    <select id="dispatch-type">
+                                        <option value="SALE">SALE (Customer Order)</option>
+                                        <option value="DAMAGED">DAMAGED (Write-off)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Reference / Invoice Note</label>
+                                <input type="text" id="dispatch-note" placeholder="e.g. INV-2045 or Broken seal">
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-full">Execute FEFO Dispatch</button>
+                        </form>
+
+                        <div id="fefo-result" class="result-box hidden"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: SHRINKAGE AUDIT -->
+            <section id="tab-audit" class="tab-section hidden">
+                <div class="two-col-grid">
+                    <div class="card">
+                        <h2>Physical vs. System Stock Audit</h2>
+                        <p class="hint">Role required: INVENTORY_ANALYST or ADMIN</p>
+                        <form id="audit-form">
+                            <div class="form-group">
+                                <label>Product to Audit</label>
+                                <select id="audit-product" required></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Physical Shelf Count</label>
+                                <input type="number" id="audit-physical" min="0" placeholder="Actual units counted" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Audit Remarks</label>
+                                <input type="text" id="audit-note" placeholder="e.g. Monthly cycle count">
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-full">Submit Audit & Reconcile</button>
+                        </form>
+
+                        <div id="audit-result" class="result-box hidden"></div>
+                    </div>
+
+                    <div class="card">
+                        <h2>Audit History for Selected Product</h2>
+                        <div class="table-wrapper">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>System</th>
+                                        <th>Physical</th>
+                                        <th>Variance</th>
+                                        <th>Shrinkage %</th>
+                                        <th>Loss Value</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="audit-history-body">
+                                    <tr><td colspan="6" class="empty-msg">Select a product to view past audits.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 5: ADD PRODUCT -->
+            <section id="tab-catalog" class="tab-section hidden">
+                <div class="card narrow-card">
+                    <h2>Register New Product SKU</h2>
+                    <p class="hint">Role required: ADMIN</p>
+                    <form id="product-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>SKU Code</label>
+                                <input type="text" id="prod-sku" placeholder="e.g. MED-CET-10" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Category</label>
+                                <input type="text" id="prod-category" placeholder="e.g. Antihistamines">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Product Name</label>
+                            <input type="text" id="prod-name" placeholder="e.g. Cetirizine 10mg Box" required>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Selling Unit Price</label>
+                                <input type="number" id="prod-price" step="0.01" min="0.01" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Avg Daily Sales (Units)</label>
+                                <input type="number" id="prod-daily-sales" min="0" value="5" required>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Supplier Lead Time (Days)</label>
+                                <input type="number" id="prod-lead-time" min="1" value="3" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Safety Stock Buffer</label>
+                                <input type="number" id="prod-safety" min="0" value="15" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-full">Create Product</button>
+                    </form>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/js/app.js"></script>
+</body>
+</html>
