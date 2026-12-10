@@ -4,8 +4,8 @@
  */
 package com.inventory.enterprise_inventory.repository;
 
-
 import com.inventory.enterprise_inventory.entity.Batch;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,6 +23,14 @@ public interface BatchRepository extends JpaRepository<Batch, Long> {
            "WHERE b.product.id = :productId AND b.quantityRemaining > 0 " +
            "AND b.expiryDate >= CURRENT_DATE")
     int getAvailableStockByProductId(@Param("productId") Long productId);
+
+    @Query("SELECT SUM(b.quantityRemaining) FROM Batch b " +
+           "WHERE b.quantityRemaining > 0 AND b.expiryDate >= CURRENT_DATE")
+    Long getTotalValidStockUnits();
+
+    @Query("SELECT SUM(b.quantityRemaining * b.costPrice) FROM Batch b " +
+           "WHERE b.quantityRemaining > 0 AND b.expiryDate >= CURRENT_DATE")
+    BigDecimal getTotalValidInventoryValue();
 
     List<Batch> findByProductIdOrderByExpiryDateAsc(Long productId);
 
