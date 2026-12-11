@@ -4,8 +4,19 @@
  */
 package com.inventory.enterprise_inventory.dto;
 
+import java.time.LocalDateTime;
 
 public record AuthUserResponse(
+        Long id,
         String username,
-        String role
+        String role,
+        String employeeCode,
+        String fullName,
+        String jobTitle,
+        String department,
+        String warehouseZone,
+        String email,
+        String phone,
+        String shiftTiming,
+        LocalDateTime createdAt
 ) {}

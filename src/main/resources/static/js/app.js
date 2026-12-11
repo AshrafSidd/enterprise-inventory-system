@@ -36,11 +36,10 @@ async function authenticate(username, password) {
         currentUser = await res.json();
         authHeader = token;
 
-        document.getElementById("current-user").textContent = currentUser.username;
-        document.getElementById("current-role").textContent = currentUser.role;
         document.getElementById("login-screen").classList.add("hidden");
         document.getElementById("app-shell").classList.remove("hidden");
 
+        configureRoleWorkspace(currentUser);
         await refreshAllData();
     } catch (err) {
         errorBox.textContent = "Cannot reach server. Make sure Spring Boot is running.";
@@ -53,6 +52,102 @@ function logout() {
     currentUser = null;
     document.getElementById("app-shell").classList.add("hidden");
     document.getElementById("login-screen").classList.remove("hidden");
+}
+
+// ROLE-SPECIFIC DASHBOARD & NAVIGATION SETUP
+function configureRoleWorkspace(user) {
+    const role = user.role;
+    const initials = (user.fullName || user.username)
+        .split(" ")
+        .map(part => part[0])
+        .join("")
+        .substring(0, 2)
+        .toUpperCase();
+
+    // Sidebar user card
+    document.getElementById("user-avatar").textContent = initials;
+    document.getElementById("current-user").textContent = user.fullName || user.username;
+    document.getElementById("current-emp-code").textContent = `${user.employeeCode || "EMP"} • ${user.department || ""}`;
+    document.getElementById("current-role").textContent = role;
+
+    // Populate Employee Profile Tab
+    document.getElementById("profile-large-avatar").textContent = initials;
+    document.getElementById("prof-full-name").textContent = user.fullName || user.username;
+    document.getElementById("prof-job-title").textContent = user.jobTitle || role;
+    document.getElementById("prof-role-badge").textContent = role;
+    document.getElementById("prof-emp-code").textContent = user.employeeCode || "-";
+    document.getElementById("prof-username").textContent = user.username;
+    document.getElementById("prof-department").textContent = user.department || "-";
+    document.getElementById("prof-zone").textContent = user.warehouseZone || "-";
+    document.getElementById("prof-shift").textContent = user.shiftTiming || "-";
+    document.getElementById("prof-joined").textContent = user.createdAt ? user.createdAt.split("T")[0] : "Active";
+    document.getElementById("prof-email-input").value = user.email || "";
+    document.getElementById("prof-phone-input").value = user.phone || "";
+
+    // Reset visibility first
+    const navOverview = document.getElementById("nav-overview");
+    const navWarehouse = document.getElementById("nav-warehouse");
+    const navProducts = document.getElementById("nav-products");
+    const navAudit = document.getElementById("nav-audit");
+    const navCatalog = document.getElementById("nav-catalog");
+
+    [navOverview, navWarehouse, navProducts, navAudit, navCatalog].forEach(el => el.classList.remove("hidden"));
+    document.querySelectorAll(".admin-analyst-only").forEach(el => el.classList.remove("hidden"));
+    document.getElementById("admin-directory-card").classList.add("hidden");
+
+    const roleBanner = document.getElementById("role-banner");
+
+    if (role === "WAREHOUSE_STAFF") {
+        document.getElementById("workspace-label").textContent = "Warehouse Floor Portal";
+        navAudit.classList.add("hidden");
+        navCatalog.classList.add("hidden");
+        // Hide financial margins from floor staff
+        document.querySelectorAll(".admin-analyst-only").forEach(el => el.classList.add("hidden"));
+
+        roleBanner.innerHTML = `
+            <div>
+                <strong>Warehouse Floor Operations (${user.warehouseZone || "Main Bay"})</strong>
+                <p>Receive incoming supplier shipments or dispatch customer orders using automated FEFO expiry sorting.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button class="btn btn-primary" onclick="switchTab('warehouse')">Open Receive & FEFO Dispatch</button>
+                <button class="btn btn-outline" onclick="switchTab('products')">Check Shelf Stock</button>
+            </div>
+        `;
+        switchTab("warehouse");
+    } else if (role === "INVENTORY_ANALYST") {
+        document.getElementById("workspace-label").textContent = "Analyst Control Center";
+        navWarehouse.classList.add("hidden");
+        navCatalog.classList.add("hidden");
+
+        roleBanner.innerHTML = `
+            <div>
+                <strong>Loss-Prevention & ABC Analytics Workspace</strong>
+                <p>Monitor near-expiry risk, audit physical vs. system stock variances, and recalculate Pareto ABC classes.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button class="btn btn-primary" onclick="switchTab('audit')">Run Shrinkage Audit</button>
+                <button class="btn btn-outline" onclick="recalculateAbc()">Recalculate ABC</button>
+            </div>
+        `;
+        switchTab("overview");
+    } else {
+        // ADMIN
+        document.getElementById("workspace-label").textContent = "Admin Command Center";
+        document.getElementById("admin-directory-card").classList.remove("hidden");
+
+        roleBanner.innerHTML = `
+            <div>
+                <strong>Full System Administration (${user.fullName})</strong>
+                <p>Full access across SKU catalog pricing, warehouse FEFO operations, shrinkage audits, and staff directory.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button class="btn btn-primary" onclick="switchTab('catalog')">+ Register New SKU</button>
+                <button class="btn btn-outline" onclick="switchTab('profile')">View Staff Directory</button>
+            </div>
+        `;
+        switchTab("overview");
+    }
 }
 
 // API HELPER
@@ -88,20 +183,28 @@ function switchTab(tabName) {
     document.getElementById("tab-" + tabName).classList.remove("hidden");
     document.querySelector(`.nav-btn[data-tab="${tabName}"]`).classList.add("active");
 
-    const titles = {
-        overview: "Executive Overview",
+    const roleTitles = {
+        overview: currentUser.role === "INVENTORY_ANALYST" ? "Analyst Overview" :
+                  currentUser.role === "WAREHOUSE_STAFF" ? "Warehouse Floor Summary" : "Executive Overview",
         products: "Stock & Reorder Levels",
-        warehouse: "Warehouse Operations (FEFO)",
+        warehouse: "Warehouse Operations (Receive / FEFO)",
         audit: "Physical vs. System Shrinkage Audit",
-        catalog: "Register New Product"
+        catalog: "Register New Product",
+        profile: "Employee Profile & Shift Details"
     };
-    document.getElementById("page-title").textContent = titles[tabName];
+    document.getElementById("page-title").textContent = roleTitles[tabName];
+    document.getElementById("page-subtitle").textContent =
+        `Signed in as ${currentUser.fullName} (${currentUser.employeeCode}) • ${currentUser.role}`;
 }
 
 // DATA LOADING
 async function refreshAllData() {
     try {
-        await Promise.all([loadDashboard(), loadProducts(), loadExpiringAlerts()]);
+        const tasks = [loadDashboard(), loadProducts(), loadExpiringAlerts()];
+        if (currentUser && currentUser.role === "ADMIN") {
+            tasks.push(loadEmployeeDirectory());
+        }
+        await Promise.all(tasks);
     } catch (err) {
         showToast(err.message, "error");
     }
@@ -116,7 +219,9 @@ async function loadDashboard() {
     document.getElementById("kpi-expiring").textContent = summary.expiringSoonBatches;
     document.getElementById("kpi-shrinkage").textContent = Number(summary.totalShrinkageLoss).toFixed(2);
 
-    renderAbcChart(summary.abcBreakdown);
+    if (currentUser.role !== "WAREHOUSE_STAFF") {
+        renderAbcChart(summary.abcBreakdown);
+    }
 }
 
 function renderAbcChart(abc) {
@@ -153,6 +258,7 @@ async function recalculateAbc() {
 async function loadExpiringAlerts() {
     const alerts = await apiFetch("/api/alerts/expiring?days=30");
     const tbody = document.getElementById("expiring-table-body");
+    const hideFinance = currentUser.role === "WAREHOUSE_STAFF";
 
     if (!alerts.length) {
         tbody.innerHTML = `<tr><td colspan="6" class="empty-msg">No batches expiring within 30 days.</td></tr>`;
@@ -166,7 +272,7 @@ async function loadExpiringAlerts() {
             <td>${a.quantityRemaining}</td>
             <td>${a.expiryDate}</td>
             <td><span class="badge badge-danger">${a.daysUntilExpiry} days</span></td>
-            <td>${Number(a.atRiskValue).toFixed(2)}</td>
+            ${hideFinance ? "" : `<td>${Number(a.atRiskValue).toFixed(2)}</td>`}
         </tr>
     `).join("");
 }
@@ -198,13 +304,14 @@ async function loadProducts() {
     document.getElementById("dispatch-product").innerHTML = optionsHtml;
     document.getElementById("audit-product").innerHTML = optionsHtml;
 
-    if (cachedProducts.length > 0) {
+    if (cachedProducts.length > 0 && currentUser.role !== "WAREHOUSE_STAFF") {
         loadAuditHistory(cachedProducts[0].id);
     }
 }
 
 // INSPECT BATCHES & LEDGER
 async function inspectProduct(productId, sku) {
+    const hideFinance = currentUser.role === "WAREHOUSE_STAFF";
     try {
         const [batches, ledger] = await Promise.all([
             apiFetch(`/api/inventory/products/${productId}/batches`),
@@ -217,7 +324,7 @@ async function inspectProduct(productId, sku) {
                 <tr>
                     <td>${b.batchNumber}</td>
                     <td>${b.quantityRemaining}</td>
-                    <td>${Number(b.costPrice).toFixed(2)}</td>
+                    ${hideFinance ? "" : `<td>${Number(b.costPrice).toFixed(2)}</td>`}
                     <td>${b.expiryDate}</td>
                     <td>${b.expired ? '<span class="badge badge-danger">EXPIRED</span>' : '<span class="badge badge-ok">VALID</span>'}</td>
                 </tr>`).join("")
@@ -351,7 +458,7 @@ async function loadAuditHistory(productId) {
             </tr>
         `).join("");
     } catch (err) {
-        // Ignore if role does not have audit read permission
+        // Ignored when role lacks audit permission
     }
 }
 
@@ -380,7 +487,52 @@ document.getElementById("product-form").addEventListener("submit", async (e) => 
     }
 });
 
-// CSV EXPORT FOR MANAGERS
+// EMPLOYEE PROFILE UPDATE & ADMIN DIRECTORY
+document.getElementById("profile-update-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newPass = document.getElementById("prof-password-input").value;
+    try {
+        const payload = {
+            email: document.getElementById("prof-email-input").value,
+            phone: document.getElementById("prof-phone-input").value,
+            newPassword: newPass || null
+        };
+        const updated = await apiFetch("/api/auth/profile", {
+            method: "PUT",
+            body: JSON.stringify(payload)
+        });
+
+        currentUser = updated;
+        if (newPass) {
+            authHeader = "Basic " + btoa(currentUser.username + ":" + newPass);
+            document.getElementById("prof-password-input").value = "";
+        }
+        showToast("Employee profile updated successfully.");
+        if (currentUser.role === "ADMIN") {
+            await loadEmployeeDirectory();
+        }
+    } catch (err) {
+        showToast(err.message, "error");
+    }
+});
+
+async function loadEmployeeDirectory() {
+    const employees = await apiFetch("/api/auth/employees");
+    const tbody = document.getElementById("employee-directory-body");
+    tbody.innerHTML = employees.map(emp => `
+        <tr>
+            <td><strong>${emp.employeeCode || "-"}</strong></td>
+            <td>${emp.fullName || emp.username}</td>
+            <td><span class="badge badge-abc">${emp.role}</span></td>
+            <td>${emp.department || "-"}</td>
+            <td>${emp.warehouseZone || "-"}</td>
+            <td>${emp.shiftTiming || "-"}</td>
+            <td>${emp.email || "-"}<br><small>${emp.phone || ""}</small></td>
+        </tr>
+    `).join("");
+}
+
+// CSV EXPORT
 function exportProductsCsv() {
     if (!cachedProducts.length) return;
     const headers = ["SKU", "Name", "Category", "ABC Class", "Unit Price", "Current Stock", "Reorder Point", "Low Stock Alert"];

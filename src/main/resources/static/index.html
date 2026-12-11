@@ -14,7 +14,7 @@
         <div class="login-card">
             <div class="brand-badge">SUPPLY CHAIN CONTROL</div>
             <h1>Inventory & Loss-Prevention</h1>
-            <p class="subtitle">Sign in with your assigned warehouse or analyst role</p>
+            <p class="subtitle">Sign in with your assigned employee credentials</p>
 
             <form id="login-form">
                 <div class="form-group">
@@ -31,11 +31,11 @@
             <div id="login-error" class="alert alert-danger hidden"></div>
 
             <div class="demo-accounts">
-                <p>Quick Demo Login:</p>
+                <p>Quick Demo Login (Different Dashboards per Role):</p>
                 <div class="demo-buttons">
                     <button type="button" class="btn btn-outline" onclick="quickLogin('admin', 'admin123')">Admin</button>
                     <button type="button" class="btn btn-outline" onclick="quickLogin('analyst', 'analyst123')">Analyst</button>
-                    <button type="button" class="btn btn-outline" onclick="quickLogin('staff', 'staff123')">Staff</button>
+                    <button type="button" class="btn btn-outline" onclick="quickLogin('staff', 'staff123')">Warehouse Staff</button>
                 </div>
             </div>
         </div>
@@ -46,20 +46,27 @@
         <aside class="sidebar">
             <div class="sidebar-header">
                 <h2>InvGuard</h2>
-                <span class="version-tag">FEFO & Audit Engine</span>
+                <span id="workspace-label" class="version-tag">Supply Chain ERP</span>
             </div>
 
             <nav class="nav-menu">
-                <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview')">Executive Overview</button>
-                <button class="nav-btn" data-tab="products" onclick="switchTab('products')">Stock & Reorder Levels</button>
-                <button class="nav-btn" data-tab="warehouse" onclick="switchTab('warehouse')">Warehouse (Receive / FEFO)</button>
-                <button class="nav-btn" data-tab="audit" onclick="switchTab('audit')">Shrinkage Audit</button>
-                <button class="nav-btn" data-tab="catalog" onclick="switchTab('catalog')">Add New Product</button>
+                <button id="nav-overview" class="nav-btn active" data-tab="overview" onclick="switchTab('overview')">Overview Dashboard</button>
+                <button id="nav-warehouse" class="nav-btn" data-tab="warehouse" onclick="switchTab('warehouse')">Warehouse (Receive / FEFO)</button>
+                <button id="nav-products" class="nav-btn" data-tab="products" onclick="switchTab('products')">Stock & Reorder Levels</button>
+                <button id="nav-audit" class="nav-btn" data-tab="audit" onclick="switchTab('audit')">Shrinkage Audit</button>
+                <button id="nav-catalog" class="nav-btn" data-tab="catalog" onclick="switchTab('catalog')">Add New Product</button>
+                <button id="nav-profile" class="nav-btn" data-tab="profile" onclick="switchTab('profile')">Employee Profile</button>
             </nav>
 
             <div class="sidebar-footer">
-                <div class="user-pill">
-                    <strong id="current-user">User</strong>
+                <div class="user-pill clickable-profile" onclick="switchTab('profile')" title="Open Employee Profile">
+                    <div class="user-pill-top">
+                        <div id="user-avatar" class="avatar-circle">AS</div>
+                        <div>
+                            <strong id="current-user">Employee</strong>
+                            <div id="current-emp-code" class="emp-code-sub">EMP-0000</div>
+                        </div>
+                    </div>
                     <span id="current-role" class="role-badge">ROLE</span>
                 </div>
                 <button class="btn btn-danger btn-full" onclick="logout()">Logout</button>
@@ -68,7 +75,10 @@
 
         <main class="main-content">
             <header class="topbar">
-                <h1 id="page-title">Executive Overview</h1>
+                <div>
+                    <h1 id="page-title">Dashboard</h1>
+                    <p id="page-subtitle" class="topbar-sub">Welcome back</p>
+                </div>
                 <div class="topbar-actions">
                     <button class="btn btn-outline" onclick="refreshAllData()">Refresh Data</button>
                 </div>
@@ -76,18 +86,18 @@
 
             <div id="toast-banner" class="toast hidden"></div>
 
-            <!-- TAB 1: EXECUTIVE OVERVIEW -->
+            <!-- TAB 1: ROLE-ADAPTIVE OVERVIEW -->
             <section id="tab-overview" class="tab-section">
                 <div class="kpi-grid">
                     <div class="kpi-card">
-                        <span class="kpi-label">Total SKUs</span>
+                        <span class="kpi-label">Active SKUs</span>
                         <h3 id="kpi-products">0</h3>
                     </div>
                     <div class="kpi-card">
                         <span class="kpi-label">Valid Stock Units</span>
                         <h3 id="kpi-units">0</h3>
                     </div>
-                    <div class="kpi-card">
+                    <div id="kpi-card-value" class="kpi-card admin-analyst-only">
                         <span class="kpi-label">Stock Value (Cost)</span>
                         <h3 id="kpi-value">0.00</h3>
                     </div>
@@ -99,14 +109,17 @@
                         <span class="kpi-label">Expiring in 30 Days</span>
                         <h3 id="kpi-expiring">0</h3>
                     </div>
-                    <div class="kpi-card danger">
+                    <div id="kpi-card-shrinkage" class="kpi-card danger admin-analyst-only">
                         <span class="kpi-label">Total Shrinkage Loss</span>
                         <h3 id="kpi-shrinkage">0.00</h3>
                     </div>
                 </div>
 
+                <!-- ROLE QUICK-ACTION BANNER -->
+                <div id="role-banner" class="role-action-card"></div>
+
                 <div class="overview-grid">
-                    <div class="card">
+                    <div id="abc-card" class="card admin-analyst-only">
                         <div class="card-header">
                             <h2>ABC Value Classification</h2>
                             <button class="btn btn-primary btn-sm" onclick="recalculateAbc()">Recalculate ABC</button>
@@ -129,7 +142,7 @@
                                         <th>Qty</th>
                                         <th>Expiry Date</th>
                                         <th>Days Left</th>
-                                        <th>At-Risk Value</th>
+                                        <th class="admin-analyst-only">At-Risk Value</th>
                                     </tr>
                                 </thead>
                                 <tbody id="expiring-table-body">
@@ -146,7 +159,7 @@
                 <div class="card">
                     <div class="card-header">
                         <h2>Product Inventory & Reorder Point (ROP) Status</h2>
-                        <button class="btn btn-outline btn-sm" onclick="exportProductsCsv()">Export CSV Report</button>
+                        <button id="export-csv-btn" class="btn btn-outline btn-sm" onclick="exportProductsCsv()">Export CSV Report</button>
                     </div>
                     <div class="table-wrapper">
                         <table>
@@ -167,7 +180,6 @@
                     </div>
                 </div>
 
-                <!-- BATCH & LEDGER INSPECTOR -->
                 <div id="inspector-panel" class="card hidden">
                     <div class="card-header">
                         <h2 id="inspector-title">Batch & Ledger History</h2>
@@ -182,7 +194,7 @@
                                         <tr>
                                             <th>Batch #</th>
                                             <th>Remaining</th>
-                                            <th>Cost</th>
+                                            <th class="admin-analyst-only">Cost</th>
                                             <th>Expiry</th>
                                             <th>State</th>
                                         </tr>
@@ -215,8 +227,8 @@
             <section id="tab-warehouse" class="tab-section hidden">
                 <div class="two-col-grid">
                     <div class="card">
-                        <h2>Receive New Batch</h2>
-                        <p class="hint">Role required: WAREHOUSE_STAFF or ADMIN</p>
+                        <h2>Receive New Supplier Batch</h2>
+                        <p class="hint">Logs incoming stock into batch tracking & immutable ledger</p>
                         <form id="receive-form">
                             <div class="form-group">
                                 <label>Select Product</label>
@@ -282,7 +294,7 @@
                 <div class="two-col-grid">
                     <div class="card">
                         <h2>Physical vs. System Stock Audit</h2>
-                        <p class="hint">Role required: INVENTORY_ANALYST or ADMIN</p>
+                        <p class="hint">Reconciles shelf counts and calculates loss at batch cost price</p>
                         <form id="audit-form">
                             <div class="form-group">
                                 <label>Product to Audit</label>
@@ -325,11 +337,11 @@
                 </div>
             </section>
 
-            <!-- TAB 5: ADD PRODUCT -->
+            <!-- TAB 5: ADD PRODUCT (ADMIN ONLY) -->
             <section id="tab-catalog" class="tab-section hidden">
                 <div class="card narrow-card">
                     <h2>Register New Product SKU</h2>
-                    <p class="hint">Role required: ADMIN</p>
+                    <p class="hint">Configure selling price, daily velocity, and reorder thresholds</p>
                     <form id="product-form">
                         <div class="form-row">
                             <div class="form-group">
@@ -367,6 +379,93 @@
                         </div>
                         <button type="submit" class="btn btn-primary btn-full">Create Product</button>
                     </form>
+                </div>
+            </section>
+
+            <!-- TAB 6: EMPLOYEE PROFILE -->
+            <section id="tab-profile" class="tab-section hidden">
+                <div class="two-col-grid">
+                    <div class="card">
+                        <div class="profile-header">
+                            <div id="profile-large-avatar" class="profile-large-avatar">AS</div>
+                            <div>
+                                <h2 id="prof-full-name">Employee Name</h2>
+                                <p id="prof-job-title" class="hint">Job Title</p>
+                                <span id="prof-role-badge" class="badge badge-abc">ROLE</span>
+                            </div>
+                        </div>
+
+                        <div class="profile-details-grid">
+                            <div class="detail-item">
+                                <span>Employee ID</span>
+                                <strong id="prof-emp-code">-</strong>
+                            </div>
+                            <div class="detail-item">
+                                <span>System Username</span>
+                                <strong id="prof-username">-</strong>
+                            </div>
+                            <div class="detail-item">
+                                <span>Department</span>
+                                <strong id="prof-department">-</strong>
+                            </div>
+                            <div class="detail-item">
+                                <span>Assigned Zone</span>
+                                <strong id="prof-zone">-</strong>
+                            </div>
+                            <div class="detail-item">
+                                <span>Shift Timing</span>
+                                <strong id="prof-shift">-</strong>
+                            </div>
+                            <div class="detail-item">
+                                <span>Member Since</span>
+                                <strong id="prof-joined">-</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h2>Update Contact & Security</h2>
+                        <p class="hint">Keep your work email, phone, or login password up to date</p>
+                        <form id="profile-update-form">
+                            <div class="form-group">
+                                <label>Work Email</label>
+                                <input type="email" id="prof-email-input" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Contact Phone</label>
+                                <input type="text" id="prof-phone-input" required>
+                            </div>
+                            <div class="form-group">
+                                <label>New Password (leave blank to keep current)</label>
+                                <input type="password" id="prof-password-input" placeholder="Min 6 characters">
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-full">Save Profile Changes</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- ADMIN-ONLY TEAM DIRECTORY -->
+                <div id="admin-directory-card" class="card hidden">
+                    <div class="card-header">
+                        <h2>Registered Warehouse & Analyst Staff Directory</h2>
+                        <span class="badge badge-ok">Admin View</span>
+                    </div>
+                    <div class="table-wrapper">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Emp ID</th>
+                                    <th>Full Name</th>
+                                    <th>Role</th>
+                                    <th>Department</th>
+                                    <th>Assigned Zone</th>
+                                    <th>Shift</th>
+                                    <th>Contact</th>
+                                </tr>
+                            </thead>
+                            <tbody id="employee-directory-body"></tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
         </main>
